@@ -73,7 +73,7 @@ pub struct TaskControlBlockInner {
     pub priority: isize,
 
     ///stride
-    pub stride:isize,
+    pub stride:u128,
 
 }
 

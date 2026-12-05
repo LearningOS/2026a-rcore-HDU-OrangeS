@@ -140,8 +140,7 @@ pub fn sys_mmap(_start: usize, _len: usize, _port: usize) -> isize {
     );
     let task=current_task().unwrap();
     let mut inner=task.inner_exclusive_access();
-    inner.memory_set.mmap(_start,_len,_port);
-    0
+    inner.memory_set.mmap(_start,_len,_port)
 }
 
 /// YOUR JOB: Implement munmap.
@@ -152,8 +151,7 @@ pub fn sys_munmap(_start: usize, _len: usize) -> isize {
     );
     let task=current_task().unwrap();
     let mut inner=task.inner_exclusive_access();
-    inner.memory_set.munmap(_start,_len);
-    0
+    inner.memory_set.munmap(_start,_len)
 }
 
 /// change data segment size
@@ -197,5 +195,5 @@ pub fn sys_set_priority(_prio: isize) -> isize {
     let current=current_task().unwrap();
     let mut inner=current.inner_exclusive_access();
     inner.priority=_prio;
-    0
+    _prio
 }

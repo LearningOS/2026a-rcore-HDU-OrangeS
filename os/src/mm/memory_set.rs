@@ -38,17 +38,17 @@ pub struct MemorySet {
 
 impl MemorySet {
     ///munmap
-    pub fn munmap(&mut self,start:usize,end:usize)->isize{
-        if start%0xFFF!=0{
+    pub fn munmap(&mut self,start:usize,len:usize)->isize{
+        if start%0x1000!=0{
             return -1;
         }
-        let len = end-start;
+        //let len = end-start;
         if len ==0{
             return 0;
         }
 
         let start_va=VirtAddr::from(start);
-        let end_va=VirtAddr::from(end);
+        let end_va=VirtAddr::from(start+len);
         let start_vpn=start_va.floor();
         let end_vpn=end_va.ceil();
         if let Some((idx,area))=
@@ -66,19 +66,19 @@ impl MemorySet {
         }
     }
     ///map a range of virtual address to physical address with permission
-    pub fn mmap(&mut self, start:usize,end:usize,port:usize)->isize{
-        if start % 0xFFF!=0{
+    pub fn mmap(&mut self, start:usize,len:usize,port:usize)->isize{
+        if start % 0x1000!=0{
             return -1;
         }
         if port & !0x7 != 0 || port&0x7 == 0{
             return -1;
         }
-        let len = end - start;
+        //let len = end - start;
         if len == 0{
             return 0;
         }
         let start_va=VirtAddr::from(start);
-        let end_va=VirtAddr::from(end);
+        let end_va=VirtAddr::from(start+len);
         let start_vpn=start_va.floor();
         let end_vpn=end_va.ceil();
 
