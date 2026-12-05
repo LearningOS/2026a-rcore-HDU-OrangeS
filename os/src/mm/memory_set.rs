@@ -37,6 +37,71 @@ pub struct MemorySet {
 }
 
 impl MemorySet {
+    ///munmap
+    pub fn munmap(&mut self,start:usize,end:usize)->isize{
+        if start%0xFFF!=0{
+            return -1;
+        }
+        let len = end-start;
+        if len ==0{
+            return 0;
+        }
+
+        let start_va=VirtAddr::from(start);
+        let end_va=VirtAddr::from(end);
+        let start_vpn=start_va.floor();
+        let end_vpn=end_va.ceil();
+        if let Some((idx,area))=
+                 self
+                .areas.iter_mut()
+                .enumerate()
+                .find(|(_,area)|{
+                    area.vpn_range.get_start() == start_vpn && area.vpn_range.get_end() == end_vpn
+                }){
+                    area.unmap(&mut self.page_table);
+                    self.areas.remove(idx);
+                    0
+        }else{
+            -1
+        }
+    }
+    ///map a range of virtual address to physical address with permission
+    pub fn mmap(&mut self, start:usize,end:usize,port:usize)->isize{
+        if start % 0xFFF!=0{
+            return -1;
+        }
+        if port & !0x7 != 0 || port&0x7 == 0{
+            return -1;
+        }
+        let len = end - start;
+        if len == 0{
+            return 0;
+        }
+        let start_va=VirtAddr::from(start);
+        let end_va=VirtAddr::from(end);
+        let start_vpn=start_va.floor();
+        let end_vpn=end_va.ceil();
+
+        for area in self.areas.iter(){
+            let start=area.vpn_range.get_start();
+            let end=area.vpn_range.get_end();
+            if start_vpn<end && end_vpn>start{
+                return -1;
+            }
+        }
+        let mut perm=MapPermission::U;
+        if port & 0x1 != 0{
+            perm|=MapPermission::R;
+        }
+        if port & 0x2 !=0{
+            perm|=MapPermission::W;
+        }
+        if port & 0x4 !=0{
+            perm|=MapPermission::X;
+        }
+        self.insert_framed_area(start_va,end_va,perm);
+        0
+    }
     /// Create a new empty `MemorySet`.
     pub fn new_bare() -> Self {
         Self {

@@ -3,11 +3,12 @@ use alloc::sync::Arc;
 
 use crate::{
     loader::get_app_data_by_name,
-    mm::{translated_refmut, translated_str},
+    mm::{translated_refmut, translated_str,translated_byte_buffer},
     task::{
         add_task, current_task, current_user_token, exit_current_and_run_next,
-        suspend_current_and_run_next,
+        suspend_current_and_run_next, TaskControlBlock,
     },
+    timer::{get_time_ms,get_time_us},
 };
 
 #[repr(C)]
@@ -110,7 +111,25 @@ pub fn sys_get_time(_ts: *mut TimeVal, _tz: usize) -> isize {
         "kernel:pid[{}] sys_get_time NOT IMPLEMENTED",
         current_task().unwrap().pid.0
     );
-    -1
+    let time_val=TimeVal{
+        sec:get_time_ms()/1000,
+        usec:get_time_us()%1000000,
+    };
+    let task=current_task().unwrap();
+    let token=task.get_user_token();
+    let buffers=translated_byte_buffer(token,_ts as *const u8,core::mem::size_of::<TimeVal>());
+    let mut bytes=unsafe{
+        core::slice::from_raw_parts(
+            &time_val as *const TimeVal as *const u8,
+            core::mem::size_of::<TimeVal>()
+        )
+    };
+    for buffer in buffers{
+        let len= buffer.len();
+        buffer.copy_from_slice(&bytes[..len]);
+        bytes=&bytes[len..];
+    }
+    0
 }
 
 /// YOUR JOB: Implement mmap.
@@ -119,7 +138,10 @@ pub fn sys_mmap(_start: usize, _len: usize, _port: usize) -> isize {
         "kernel:pid[{}] sys_mmap NOT IMPLEMENTED",
         current_task().unwrap().pid.0
     );
-    -1
+    let task=current_task().unwrap();
+    let mut inner=task.inner_exclusive_access();
+    inner.memory_set.mmap(_start,_len,_port);
+    0
 }
 
 /// YOUR JOB: Implement munmap.
@@ -128,7 +150,10 @@ pub fn sys_munmap(_start: usize, _len: usize) -> isize {
         "kernel:pid[{}] sys_munmap NOT IMPLEMENTED",
         current_task().unwrap().pid.0
     );
-    -1
+    let task=current_task().unwrap();
+    let mut inner=task.inner_exclusive_access();
+    inner.memory_set.munmap(_start,_len);
+    0
 }
 
 /// change data segment size
@@ -141,21 +166,36 @@ pub fn sys_sbrk(size: i32) -> isize {
     }
 }
 
-/// YOUR JOB: Implement spawn.
-/// HINT: fork + exec =/= spawn
-pub fn sys_spawn(_path: *const u8) -> isize {
-    trace!(
-        "kernel:pid[{}] sys_spawn NOT IMPLEMENTED",
-        current_task().unwrap().pid.0
-    );
-    -1
+/// Create a child process directly from the target ELF.
+pub fn sys_spawn(path: *const u8) -> isize {
+    let current = current_task().unwrap();
+    trace!("kernel:pid[{}] sys_spawn", current.pid.0);
+    let path = translated_str(current.get_user_token(), path);
+    if let Some(data) = get_app_data_by_name(path.as_str()) {
+        let new_task = Arc::new(TaskControlBlock::new(data));
+        let new_pid = new_task.pid.0;
+        // Keep the parent alive independently; the child only holds a weak reference.
+        new_task.inner_exclusive_access().parent = Some(Arc::downgrade(&current));
+        current.inner_exclusive_access().children.push(new_task.clone());
+        add_task(new_task);
+        new_pid as isize
+    } else {
+        -1
+    }
 }
 
 // YOUR JOB: Set task priority.
+///首先获取当前进程的PCB，然后修改其优先级字段为传入的参数值，最后返回0表示成功。
 pub fn sys_set_priority(_prio: isize) -> isize {
     trace!(
         "kernel:pid[{}] sys_set_priority NOT IMPLEMENTED",
         current_task().unwrap().pid.0
     );
-    -1
+    if _prio < 2{
+        return -1;
+    }
+    let current=current_task().unwrap();
+    let mut inner=current.inner_exclusive_access();
+    inner.priority=_prio;
+    0
 }

@@ -23,7 +23,18 @@ impl TaskManager {
     }
     /// Take a process out of the ready queue
     pub fn fetch(&mut self) -> Option<Arc<TaskControlBlock>> {
-        self.ready_queue.pop_front()
+        if self.ready_queue.is_empty(){
+            return None;
+        }
+        let mut min_idx=0;
+        let mut min_stride=self.ready_queue[min_idx].inner_exclusive_access().stride;
+        self.ready_queue.iter().enumerate().skip(1).for_each(|(idx,task)|{
+            if task.inner_exclusive_access().stride<min_stride{
+                min_idx=idx;
+                min_stride=task.inner_exclusive_access().stride;
+            }
+        });
+        self.ready_queue.remove(min_idx)
     }
 }
 
